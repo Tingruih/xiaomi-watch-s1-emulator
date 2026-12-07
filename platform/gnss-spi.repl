@@ -1,0 +1,9 @@
+spi2: Miscellaneous.STM32U5_SPI @ { sysbus 0x40003800; sysbus 0x50003800 }
+    address: 0x40003800
+    dma: gpdma1
+    IRQ -> nvic@60
+
+gnss: Miscellaneous.BCM57752_GNSS @ sysbus 0x4FFF0200
+    spi: spi2
+    portB: gpioPortB
+    portG: gpioPortG

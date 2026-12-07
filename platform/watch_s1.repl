@@ -1,0 +1,249 @@
+// Xiaomi Watch S1 主晶片平台（STM32U5A9 類，Cortex-M33，4 MB flash／2.5 MB+ SRAM）。
+// Renode 沒有 STM32U5 平台：核心用通用 cortex-m33；U5 專屬周邊來自 renode/peripherals/STM32U5.cs，
+// 其餘套用同 IP 的內建模型（USART v2、基本計時器）。位址與 IRQ 依 RM0456 與 bootloader 向量表。
+// 只建了 bootloader 用到的周邊（見 README「周邊清單」），沒建的存取 Renode 記 warning 並回傳 0。
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    systickFrequency: 160000000
+    IRQ -> cpu@0
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m33"
+    nvic: nvic
+
+flash: Miscellaneous.STM32U5_FlashArray @ sysbus 0x08000000
+    controller: flash_ctrl
+
+// SRAM1/2/3/5 連續映射（0x20000000–0x202FFFFF），bootloader MSP = 0x20264348 落在 SRAM5
+sram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x300000
+
+// SRAM4（SRD 網域）
+sram4: Memory.MappedMemory @ sysbus 0x28000000
+    size: 0x4000
+
+// 0x082B2C08 uses this 2 KiB portion of BKPSRAM as the staging buffer for flash dumps.
+bkpsram: Memory.MappedMemory @ sysbus 0x40036400
+    size: 0x800
+
+// ---- U5 專屬（自寫模型）；secure alias（+0x10000000）同一個實例 ----
+rcc: Miscellaneous.STM32U5_RCC @ { sysbus 0x46020C00; sysbus 0x56020C00 }
+
+pwr: Miscellaneous.STM32U5_PWR @ { sysbus 0x46020800; sysbus 0x56020800 }
+
+flash_ctrl: Miscellaneous.STM32U5_FLASH @ { sysbus 0x40022000; sysbus 0x50022000 }
+    nvic: nvic
+
+crc: Miscellaneous.STM32U5_CRC @ { sysbus 0x40023000; sysbus 0x50023000 }
+
+icache: Miscellaneous.STM32U5_ICACHE @ { sysbus 0x40030400; sysbus 0x50030400 }
+
+// ---- 計時器：TIM6 是 HAL timebase（IRQ 49 → 0x08006101），TIM7 IRQ 50 ----
+tim6: Timers.STM32_Timer @ sysbus 0x40001000
+    frequency: 160000000
+    initialLimit: 0xFFFF
+    -> nvic@49
+
+tim7: Timers.STM32_Timer @ sysbus 0x40001400
+    frequency: 160000000
+    initialLimit: 0xFFFF
+    -> nvic@50
+
+// ---- UART（USART v2，與 STM32F7 同 IP）；USART3 IRQ 63 有專屬 handler 0x08025D49 ----
+usart1: UART.STM32F7_USART @ sysbus 0x40013800
+    frequency: 160000000
+    IRQ -> nvic@61
+
+usart2: UART.STM32F7_USART @ sysbus 0x40004400
+    frequency: 160000000
+    IRQ -> nvic@62
+
+// USART3 = bootloader 燒寫 BES 的序列埠（bes_usart3_init 0x08025A94：921600 8N1、FIFO、輪詢）。改用自寫模型：
+// ReceiveToIdle 需要 ISR.IDLE，內建 STM32F7_USART 沒有。secure alias 0x50004800 指向同一實例。
+usart3: UART.STM32U5_BESUSART @ { sysbus <0x40004800, +0x400>; sysbus <0x50004800, +0x400> }
+    IRQ -> nvic@63
+
+uart4: UART.STM32F7_USART @ sysbus 0x40004C00
+    frequency: 160000000
+    IRQ -> nvic@64
+
+uart5: UART.STM32F7_USART @ sysbus 0x40005000
+    frequency: 160000000
+    IRQ -> nvic@65
+
+lpuart1: UART.STM32F7_USART @ sysbus 0x46002400
+    frequency: 160000000
+    IRQ -> nvic@66
+
+// ---- GPIO A–J（自寫模型，reset 值依 RM0456）；secure alias 同一實例 ----
+gpioPortA: Miscellaneous.STM32U5_GPIO @ { sysbus <0x42020000, +0x400>; sysbus <0x52020000, +0x400> }
+    modeResetValue: 0xabffffff
+    pullResetValue: 0x64000000
+    [0-15] -> exti@[0-15]
+
+gpioPortB: Miscellaneous.STM32U5_GPIO @ { sysbus <0x42020400, +0x400>; sysbus <0x52020400, +0x400> }
+    modeResetValue: 0xfffffebf
+    pullResetValue: 0x00000100
+    [0-15] -> exti@[16-31]
+
+gpioPortC: Miscellaneous.STM32U5_GPIO @ { sysbus <0x42020800, +0x400>; sysbus <0x52020800, +0x400> }
+    modeResetValue: 0xffffffff
+    pullResetValue: 0x00000000
+    [0-15] -> exti@[32-47]
+
+gpioPortD: Miscellaneous.STM32U5_GPIO @ { sysbus <0x42020c00, +0x400>; sysbus <0x52020c00, +0x400> }
+    modeResetValue: 0xffffffff
+    pullResetValue: 0x00000000
+    [0-15] -> exti@[48-63]
+
+gpioPortE: Miscellaneous.STM32U5_GPIO @ { sysbus <0x42021000, +0x400>; sysbus <0x52021000, +0x400> }
+    modeResetValue: 0xffffffff
+    pullResetValue: 0x00000000
+    [0-15] -> exti@[64-79]
+
+gpioPortF: Miscellaneous.STM32U5_GPIO @ { sysbus <0x42021400, +0x400>; sysbus <0x52021400, +0x400> }
+    modeResetValue: 0xffffffff
+    pullResetValue: 0x00000000
+    [0-15] -> exti@[80-95]
+
+gpioPortG: Miscellaneous.STM32U5_GPIO @ { sysbus <0x42021800, +0x400>; sysbus <0x52021800, +0x400> }
+    modeResetValue: 0xffffffff
+    pullResetValue: 0x00000000
+    [0-15] -> exti@[96-111]
+
+gpioPortH: Miscellaneous.STM32U5_GPIO @ { sysbus <0x42021c00, +0x400>; sysbus <0x52021c00, +0x400> }
+    modeResetValue: 0xffffffff
+    pullResetValue: 0x00000000
+    [0-15] -> exti@[112-127]
+
+gpioPortI: Miscellaneous.STM32U5_GPIO @ { sysbus <0x42022000, +0x400>; sysbus <0x52022000, +0x400> }
+    modeResetValue: 0xffffffff
+    pullResetValue: 0x00000000
+    [0-15] -> exti@[128-143]
+
+gpioPortJ: Miscellaneous.STM32U5_GPIO @ { sysbus <0x42022400, +0x400>; sysbus <0x52022400, +0x400> }
+    modeResetValue: 0xffffffff
+    pullResetValue: 0x00000000
+    [0-15] -> exti@[144-159]
+
+// ---- eMMC：SDMMC1（IRQ 78 → HAL_MMC_IRQHandler 0x08020A95），映像由 resc 的 AttachImage 指定 ----
+sdmmc1: SD.STM32U5_SDMMC @ { sysbus 0x420C8000; sysbus 0x520C8000 }
+    IRQ -> nvic@78
+
+// ---- 顯示：LTDC → DSI（IRQ 137 → 0x08019FDD）→ AMOLED；DMA2D（IRQ 118 → 0x08019CD5）----
+ltdc: Miscellaneous.STM32U5_LTDC @ { sysbus 0x40016800; sysbus 0x50016800 }
+
+dsi: Miscellaneous.STM32U5_DSI @ { sysbus 0x40016C00; sysbus 0x50016C00 }
+    ltdc: ltdc
+    IRQ -> nvic@137
+
+dma2d: Miscellaneous.STM32U5_DMA2D @ { sysbus 0x4002B000; sysbus 0x5002B000 }
+    IRQ -> nvic@118
+
+// ---- Application 階段（renode/peripherals/STM32U5_APP.cs）----
+// 系統記憶體：UID（0x0BFA0700）、flash 容量（0x0BFA07A0）、VREFINT_CAL 等工程值；內容由 resc 寫入
+otp: Miscellaneous.STM32U5_FlashArray @ sysbus 0x0BFA0000
+    controller: flash_ctrl
+    otp: true
+
+sysmem: Memory.ArrayMemory @ sysbus 0x0BFA0200
+    size: 0xE00
+
+rtc: Miscellaneous.STM32U5_RTC @ { sysbus 0x46007800; sysbus 0x56007800 }
+    IRQ -> nvic@2
+
+tamp: Miscellaneous.STM32U5_TAMP @ { sysbus 0x46007C00; sysbus 0x56007C00 }
+
+// IWDG（IRQ 27 = early wakeup）：只有 Application 在 BootMode 0 時啟動（0x082B75AC），bootloader 不碰
+iwdg: Miscellaneous.STM32U5_IWDG @ { sysbus 0x40003000; sysbus 0x50003000 }
+    IRQ -> nvic@27
+
+// EXTI 線 0–15 → IRQ 11–26
+exti: Miscellaneous.STM32U5_EXTI @ { sysbus 0x46022000; sysbus 0x56022000 }
+    [0-15] -> nvic@[11-26]
+
+// GPDMA1 通道 0–7 → IRQ 29–36，8–15 → IRQ 80–87
+gpdma1: Miscellaneous.STM32U5_GPDMA @ { sysbus 0x40020000; sysbus 0x50020000 }
+    [0-7] -> nvic@[29-36]
+    [8-15] -> nvic@[80-87]
+
+adc4: Miscellaneous.STM32U5_ADC @ { sysbus 0x46021000; sysbus 0x56021000 }
+    adc4: true
+    address: 0x46021000
+    dma: gpdma1
+    IRQ -> nvic@113
+
+adc1: Miscellaneous.STM32U5_ADC @ { sysbus 0x42028000; sysbus 0x52028000 }
+    adc4: false
+    address: 0x42028000
+    dma: gpdma1
+    IRQ -> nvic@37
+
+// I2C1–6：EV／ER 分開的 IRQ；I²C 從端由 resc 登記（AddRegisterDevice）
+i2c1: Miscellaneous.STM32U5_I2C @ { sysbus 0x40005400; sysbus 0x50005400 }
+    address: 0x40005400
+    dma: gpdma1
+    EventIRQ -> nvic@55
+    ErrorIRQ -> nvic@56
+
+i2c2: Miscellaneous.STM32U5_I2C @ { sysbus 0x40005800; sysbus 0x50005800 }
+    address: 0x40005800
+    dma: gpdma1
+    EventIRQ -> nvic@57
+    ErrorIRQ -> nvic@58
+
+i2c3: Miscellaneous.STM32U5_I2C @ { sysbus 0x46002800; sysbus 0x56002800 }
+    address: 0x46002800
+    dma: gpdma1
+    EventIRQ -> nvic@88
+    ErrorIRQ -> nvic@89
+
+i2c4: Miscellaneous.STM32U5_I2C @ { sysbus 0x40008400; sysbus 0x50008400 }
+    address: 0x40008400
+    dma: gpdma1
+    EventIRQ -> nvic@101
+    ErrorIRQ -> nvic@100
+
+i2c5: Miscellaneous.STM32U5_I2C @ { sysbus 0x40009800; sysbus 0x50009800 }
+    address: 0x40009800
+    dma: gpdma1
+    EventIRQ -> nvic@128
+    ErrorIRQ -> nvic@127
+
+i2c6: Miscellaneous.STM32U5_I2C @ { sysbus 0x40009C00; sysbus 0x50009C00 }
+    address: 0x40009C00
+    dma: gpdma1
+    EventIRQ -> nvic@130
+    ErrorIRQ -> nvic@129
+
+// HSPI1 + 外部 PSRAM（AP Memory，256 Mbit）：memory-mapped 於 0xA0000000
+hspi1: Miscellaneous.STM32U5_HSPI @ { sysbus 0x420D3400; sysbus 0x520D3400 }
+
+psram: Memory.MappedMemory @ sysbus 0xA0000000
+    size: 0x2000000
+
+// GPU2D（NemaGFX，IRQ 132 → 0x0816B7FC）：解讀 ring 與 CL，繪製純色矩形與 1:1 貼圖。
+gpu2d: Miscellaneous.STM32U5_GPU2D @ { sysbus 0x4002F000; sysbus 0x5002F000 }
+    IRQ -> nvic@132
+
+// ---- BES2500 的 UART 燒寫對端（peripherals/BESProgrammer.cs）：USART3 收發、PG0 下降緣 = BES 進 ROM ----
+// 0x4FFF0000 是唯讀狀態視窗（BESProgrammer.cs 檔頭），只為了讓 monitor 以名稱存取
+besProgrammer: UART.BESProgrammer @ sysbus 0x4FFF0000
+    uart: usart3
+    resetPort: gpioPortG
+    resetPin: 0
+
+// ---- Application 端 BES COMM（docs/bes/overview.md「Application ↔ BES 的 SPI1 鏈結層」）----
+// SPI1（IRQ 59）：ST 是 slave，GPDMA1 CH0 = SPI1_RX、CH1 = SPI1_TX（peripherals/STM32U5_SPI.cs）
+spi1: Miscellaneous.STM32U5_SPI @ { sysbus 0x40013000; sysbus 0x50013000 }
+    address: 0x40013000
+    dma: gpdma1
+    IRQ -> nvic@59
+
+// BES 對端（peripherals/BESComm.cs）：SPI master、握手線 PE7/PE8（BES 驅動）、PE11/PG1/PG0（ST 驅動）、DC 訊息。
+// 預設關閉，情境以 `besComm Enabled true` 開啟。0x4FFF0100 是唯讀狀態視窗，只為了讓 monitor 以名稱存取
+besComm: Miscellaneous.BESComm @ sysbus 0x4FFF0100
+    spi: spi1
+    portE: gpioPortE
+    portG: gpioPortG

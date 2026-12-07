@@ -1,0 +1,3 @@
+sdmmc2: SD.STM32U5_SDMMC @ { sysbus 0x420C8C00; sysbus 0x520C8C00 }
+    sdio: true
+    IRQ -> nvic@79

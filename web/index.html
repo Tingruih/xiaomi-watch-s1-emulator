@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="emulator-token" content="__EMULATOR_TOKEN__">
+  <title>Xiaomi Watch S1 模擬器</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="brand">Xiaomi Watch S1</span>
+      <span class="sep"></span>
+      <span class="status-group">
+        <span id="status-dot" class="dot"></span>
+        <span id="status-text">連線中</span>
+      </span>
+    </div>
+    <div class="topbar-right">
+      <div class="metrics">
+        <span>模擬 <strong id="metric-sim">0.0</strong> s</span>
+        <span class="sep"></span>
+        <span>速度 <strong id="metric-speed">—</strong>×</span>
+      </div>
+      <div class="toolbar-actions">
+        <button id="btn-pause" class="btn" type="button">暫停</button>
+        <button id="btn-realtime" class="btn active" type="button" title="限制模擬時間不超過實際經過時間">實時</button>
+        <button id="btn-sync-time" class="btn" type="button">同步時間</button>
+        <a id="btn-screenshot" class="btn" href="/api/frame.png?download=1">截圖</a>
+        <button id="btn-reboot" class="btn" type="button">重開機</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="error-bar" class="error-bar" hidden></div>
+
+  <div class="workspace">
+    <section class="stage" aria-label="手錶畫面與操作">
+      <div class="watch-rig" id="watch-rig">
+        <div class="watch-case">
+          <div class="watch-bezel">
+            <canvas id="screen" width="466" height="466"></canvas>
+            <div id="screen-overlay" class="screen-overlay">
+              <span id="overlay-text">等待畫面輸出…</span>
+            </div>
+          </div>
+        </div>
+        <button class="hw-key key-k1" data-key="k1" type="button" title="K1 上鍵（鍵盤 1）">
+          <span class="key-name">K1</span>
+          <span class="key-hint">1</span>
+        </button>
+        <button class="hw-key key-k2" data-key="k2" type="button" title="K2 下鍵（鍵盤 2）">
+          <span class="key-name">K2</span>
+          <span class="key-hint">2</span>
+        </button>
+      </div>
+
+      <div class="stage-bar">
+        <button id="btn-dtap" class="btn" type="button">雙擊喚醒</button>
+        <span class="stage-hint">左鍵點擊或拖曳觸控螢幕 · 鍵盤 1 / 2 對應 K1 / K2</span>
+      </div>
+    </section>
+
+    <aside class="inspector" aria-label="硬體控制與終端機">
+      <div class="panel-section">
+        <div class="section-head">
+          <h2>電源與周邊</h2>
+          <span id="periph-summary" class="muted-meta"></span>
+        </div>
+
+        <div class="control-grid">
+          <div class="field">
+            <div class="field-label">
+              <span>電量</span>
+              <span class="mono"><strong id="soc-val">85</strong>% · <span id="mv-val">4243</span> mV</span>
+            </div>
+            <input id="soc-slider" type="range" min="0" max="100" step="1" value="85">
+          </div>
+
+          <div class="inline-row">
+            <label class="toggle-item">
+              <input id="chk-charging" type="checkbox">
+              <span>無線充電座</span>
+            </label>
+            <select id="sel-charge-phase" class="select" disabled aria-label="充電階段">
+              <option value="1">階段 1 · 喚醒</option>
+              <option value="2">階段 2 · 預充</option>
+              <option value="3" selected>階段 3 · 恆流</option>
+              <option value="4">階段 4 · 恆壓</option>
+              <option value="5">階段 5 · 充飽</option>
+            </select>
+          </div>
+
+          <div class="inline-row">
+            <label class="toggle-item">
+              <input id="chk-gnss" type="checkbox" checked>
+              <span>GNSS 定位訊號 (NMEA)</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <details class="panel-section">
+        <summary class="section-head clickable">
+          <h2>手機通知推送</h2>
+          <span class="muted-meta">BES DC 0x028C</span>
+        </summary>
+        <form id="notify-form" class="notify-form">
+          <div class="notify-row">
+            <input id="notify-app" class="input" type="text" value="訊息" placeholder="來源名稱">
+            <input id="notify-title" class="input" type="text" value="測試通知" placeholder="標題">
+          </div>
+          <input id="notify-text" class="input" type="text" value="從模擬器推送的訊息內容" placeholder="通知內容">
+          <div class="inline-row">
+            <label class="toggle-item">
+              <input id="chk-notify-wake" type="checkbox" checked>
+              <span>收到通知自動亮屏</span>
+            </label>
+            <button class="btn" type="submit">送出通知</button>
+          </div>
+        </form>
+      </details>
+
+      <details class="panel-section">
+        <summary class="section-head clickable">
+          <h2>開機顯示設定</h2>
+          <span class="muted-meta" id="boot-cfg-summary">亮屏 30 秒 · AOD 關</span>
+        </summary>
+        <div class="boot-cfg">
+          <div class="inline-row">
+            <label for="sel-screen-sec" class="muted-meta">亮屏時間</label>
+            <select id="sel-screen-sec" class="select">
+              <option value="0">原廠預設 (5 秒)</option>
+              <option value="15">15 秒</option>
+              <option value="30" selected>30 秒</option>
+              <option value="60">60 秒</option>
+              <option value="120">120 秒</option>
+            </select>
+            <label class="toggle-item">
+              <input id="chk-aod" type="checkbox">
+              <span>AOD</span>
+            </label>
+            <button id="btn-apply-boot" class="btn" type="button">套用並重啟</button>
+          </div>
+        </div>
+      </details>
+
+      <div class="console-section">
+        <div class="console-head">
+          <div class="filter-tabs" role="tablist" aria-label="日誌篩選">
+            <button class="tab active" data-filter="all" type="button">全部</button>
+            <button class="tab" data-filter="cmd" type="button">指令</button>
+            <button class="tab" data-filter="fw" type="button">韌體</button>
+            <button class="tab" data-filter="event" type="button">事件</button>
+          </div>
+          <button id="btn-clear-logs" class="btn btn-quiet" type="button">清除</button>
+        </div>
+
+        <div id="log-view" class="log-view" role="log" aria-live="off"></div>
+
+        <form id="cmd-form" class="cmd-bar">
+          <span class="cmd-prompt">&gt;</span>
+          <input id="cmd-input" class="cmd-input" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="輸入 Renode monitor 指令，例如 rtc GetDateTime">
+          <button class="btn" type="submit">執行</button>
+        </form>
+      </div>
+    </aside>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

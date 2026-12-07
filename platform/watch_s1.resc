@@ -1,0 +1,55 @@
+:name: Xiaomi Watch S1
+:description: Xiaomi Watch S1 (STM32U5A9) 4 MB flash + eMMC platform for Renode.
+
+$flash_image ?= @runtime/session/flash.bin
+$emmc_image  ?= @runtime/session/emmc.img
+$log_level   ?= 3
+
+include @peripherals/STM32U5.cs
+include @peripherals/STM32U5_FLASH.cs
+include @peripherals/BCM43013_SDIO.cs
+include @peripherals/STM32U5_SDMMC.cs
+include @peripherals/STM32U5_APP.cs
+include @peripherals/STM32U5_BESUART.cs
+include @peripherals/BESProgrammer.cs
+include @peripherals/STM32U5_SPI.cs
+include @peripherals/BESComm.cs
+
+using sysbus
+mach create "watch_s1"
+machine LoadPlatformDescription @platform/watch_s1.repl
+
+sysbus AddWatchpointHook 0xE000ED0C DoubleWord Write "if (value & 0xffff0004) == 0x05fa0004: cpu.GetMachine()['sysbus.rcc'].RecordSoftwareReset()"
+
+flash_ctrl LoadImage $flash_image
+sdmmc1 AttachImage $emmc_image
+# PC8 = SDMMC1_D0: idle high for eMMC busy polling after CMD6
+gpioPortC Drive 8 true
+
+# AMOLED panel (1.43" circular Novatek / Visionox): DID = 0x425857, ESD reg 0x0A = 0x9C
+dsi SetReadResponse 0x04 "0x57 0x58 0x42"
+dsi SetReadResponse 0x0A "0x9c"
+
+# STM32U5 system memory calibration values (UID placeholder, 4096 KB flash, VREFINT_CAL = 6589)
+sysbus WriteDoubleWord 0x0BFA0700 0x00530031
+sysbus WriteDoubleWord 0x0BFA0704 0x32315741
+sysbus WriteDoubleWord 0x0BFA0708 0x31314B36
+sysbus WriteWord 0x0BFA07A0 0x1000
+sysbus WriteByte 0x0BFA07A5 0xBD
+sysbus WriteByte 0x0BFA07A6 0x19
+
+$rtc_time ?= "2026-11-24 12:00:00"
+rtc SetDateTime $rtc_time
+include @platform/board.resc
+
+cpu VectorTableOffset 0x08000000
+cpu PerformanceInMips 160
+
+macro reset
+"""
+    cpu VectorTableOffset 0x08000000
+"""
+
+include @hooks.py
+python "install_fw_hooks()"
+logLevel $log_level

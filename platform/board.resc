@@ -1,0 +1,22 @@
+# 板外晶片的最低版模型（docs/gaps.md §4）：先讓驅動的 chip ID 檢查通過；除了 CW2218 量測值與註明實機的 ID，數值都是佔位。
+# I²C 位址是 7 位元；AddRegisterDevice 的第二個參數是暫存器位址長度（bytes）。
+
+# ---- I2C1（韌體匯流排 0）：電源晶片群 ----
+i2c1 AddCW2218 0x64                  # CW2218 電量計：實機量測值（reallogs/2026-11-24-2202）＋啟用序列（STM32U5_CW2218）
+i2c1 AddRegisterDevice 0x61 2        # SY65153 無線充電接收（實機：syid=0x53，reg 0x0000）
+i2c1 SetRegisters 0x61 0x0000 "0x53"
+i2c1 AddDA9168 0x68 gpioPortJ        # DA9168 充電 IC（實機確認；預設未充電、PJ10 閒置拉高；其他候選 0x03、0x07、0x49 不回應）
+
+# ---- I2C2（韌體匯流排 1）：觸控與環境光 ----
+# 環境光感測器：韌體依序探測 TI OPT3001（0x44, reg 0x7F = 0x3001）、ALS308（0x53, reg 0x06 = 0xB1）、
+# STK31860（0x45, reg 0x3E = 0x82）。實機是 ALS308（日誌 `als308_read_optical_id … ID: 0xB1`、`opt_chip_type = 1`）。
+i2c2 AddRegisterDevice 0x53 1
+i2c2 SetRegisters 0x53 0x06 "0xB1"
+
+# ---- ADC4：通道 2 = 硬體 ID 電壓（0x082B26D4，10 次平均）、通道 15 = 海外版 ID 電壓（0x082B2740）----
+# 實機 hw_id_voltage = 784 mV（不是印度版：0.9 V < v < 1.1 V 才是）；raw 1785 → 約 784 mV；oversea_id_vol = 0
+adc4 SetChannelValue 2 1785
+adc4 SetChannelValue 15 0
+
+# ---- I2C5（韌體匯流排 4）：NXP PN548 NFC（0x28，PA0 EXTI0 上升緣，PI6 VEN）----
+i2c5 AddPN548 0x28 gpioPortA gpioPortI
