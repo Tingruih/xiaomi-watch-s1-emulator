@@ -2,6 +2,8 @@
 
 以 Renode 模擬 Xiaomi Watch S1 主晶片（STM32U5A9）與板外周邊，並透過瀏覽器提供即時觸控、實體按鍵、充電／電量調整、通知推送、韌體日誌與 Renode Monitor 指令執行介面
 
+![開機到簡單操作（2 倍速）](resource/bootup.gif)
+
 ## Requirements
 
 - [Renode](https://renode.io/)
@@ -28,6 +30,7 @@ watch-s1-emulator/
 ├── platform/        # Renode 平台描述（.repl / .resc）
 ├── peripherals/     # STM32U5 與板外周邊 C# 模型
 ├── web/             # 網頁前端介面
+├── resource/        # README 使用的展示素材（bootup.gif）
 └── requirements.txt
 └── download.sh      # 下載 Xiaomi Watch S1 firmware
 ```
